@@ -2,8 +2,6 @@
 
 A modern, highly polished web-based Snake game built with a retro arcade machine aesthetic. Experience smooth animations, responsive controls, and vintage CRT display effects.
 
-![Snake Game Screenshot](https://raw.githubusercontent.com/YashGajjar-19/snake-game/main/screenshot.png) *(Note: Placeholder image link)*
-
 ---
 
 ## Features
