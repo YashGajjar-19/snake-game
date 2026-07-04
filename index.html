@@ -1,53 +1,99 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Snake Game</title>
-    <link rel="stylesheet" href="style.css" />
-  </head>
-  <body>
-    <main>
-      <section>
-        <div class="infos">
-          <div class="info">
-            <h3>
-              High score:
-              <span id="high-score">0</span>
-            </h3>
-          </div>
+<html lang="en" class="h-full">
 
-          <div class="info">
-            <h3>
-              Score:
-              <span id="score">0</span>
-            </h3>
-          </div>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Snake Arcade</title>
 
-          <div class="info">
-            <h3>
-              Timer:
-              <span id="time">00-00</span>
-            </h3>
-          </div>
-        </div>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
 
-        <div class="board"></div>
-      </section>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            arcade: ['"Press Start 2P"', "monospace"],
+            mono: ['"JetBrains Mono"', "monospace"],
+          },
+        },
+      },
+    };
+  </script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Press+Start+2P&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body class="bg-[#0b150c] font-mono text-[#d9ead0]">
+  <main class="console">
+    <header class="display-bar" role="status" aria-live="polite" aria-atomic="true">
+      <div class="stat">
+        <span class="stat-label">High</span>
+        <span id="high-score" class="stat-value">0000</span>
+      </div>
+
+      <div class="stat">
+        <span class="stat-label">Score</span>
+        <span id="score" class="stat-value">0000</span>
+      </div>
+
+      <div class="stat">
+        <span class="stat-label">Time</span>
+        <span id="time" class="stat-value">00:00</span>
+      </div>
+    </header>
+
+    <section class="screen">
+      <div class="board" role="img" aria-label="Snake game board"></div>
 
       <div class="modal">
-        <div class="start-game">
-          <h1>Welcome to the Snake Game</h1>
-          <button class="start-btn">Start Game</button>
+        <div class="start-game overlay-panel">
+          <h1 class="font-arcade text-2xl leading-relaxed text-[#7ed957]">
+            Snake
+          </h1>
+          <p class="overlay-copy">Classic arcade, cleaner code.</p>
+          <button class="start-btn arcade-btn" type="button">
+            Start Game
+          </button>
         </div>
 
-        <div class="game-over">
-          <h1>Game Over</h1>
-          <button class="restart-btn">Try again</button>
+        <div class="game-over overlay-panel hidden">
+          <h1 class="font-arcade text-xl leading-relaxed text-[#f0a63d]">
+            Game Over
+          </h1>
+          <p class="overlay-copy">Try again and beat the machine.</p>
+          <button class="restart-btn arcade-btn" type="button">
+            Restart
+          </button>
         </div>
       </div>
-    </main>
+    </section>
 
-    <script src="script.js"></script>
-  </body>
+    <section class="mobile-controls" aria-label="Mobile movement controls">
+      <div></div>
+      <button class="control-btn" type="button" data-direction="up" aria-label="Move up">
+        &uarr;
+      </button>
+      <div></div>
+
+      <button class="control-btn" type="button" data-direction="left" aria-label="Move left">
+        &larr;
+      </button>
+      <button class="control-btn" type="button" data-direction="down" aria-label="Move down">
+        &darr;
+      </button>
+      <button class="control-btn" type="button" data-direction="right" aria-label="Move right">
+        &rarr;
+      </button>
+    </section>
+  </main>
+  <script src="script.js"></script>
+</body>
+
 </html>

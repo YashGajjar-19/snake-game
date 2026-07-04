@@ -1,152 +1,427 @@
-const board = document.querySelector(".board");
-const modal = document.querySelector(".modal");
-const startGameModal = document.querySelector(".start-game");
-const gameOverModal = document.querySelector(".game-over");
-const startBtn = document.querySelector(".start-btn");
-const restartBtn = document.querySelector(".restart-btn");
-const highScoreElement = document.querySelector("#high-score");
-const scoreElement = document.querySelector("#score");
-const timeElement = document.querySelector("#time");
+const elements = {
+  board: document.querySelector(".board"),
+  modal: document.querySelector(".modal"),
+  startPanel: document.querySelector(".start-game"),
+  gameOverPanel: document.querySelector(".game-over"),
+  startButton: document.querySelector(".start-btn"),
+  restartButton: document.querySelector(".restart-btn"),
+  controlButtons: document.querySelectorAll(".control-btn"),
+  highScore: document.querySelector("#high-score"),
+  score: document.querySelector("#score"),
+  time: document.querySelector("#time"),
+};
 
-const blockHeight = 50;
-const blockWidth = 50;
-let highScore = localStorage.getItem("high-score") || 0;
-highScoreElement.innerText = highScore;
-let score = 0;
-let time = "00-00";
-const cols = Math.floor(board.clientWidth / blockWidth);
-const rows = Math.floor(board.clientHeight / blockHeight);
+const config = {
+  rows: 20,
+  speed: 160,
+  pointsPerFood: 10,
+  storageKey: "snake-high-score",
+};
+
+const state = {
+  snake: [],
+  food: null,
+  direction: "right",
+  nextDirection: "right",
+  score: 0,
+  highScore: Number(localStorage.getItem(config.storageKey)) || 0,
+  elapsedSeconds: 0,
+  gameIntervalId: null,
+  timerIntervalId: null,
+  isRunning: false,
+};
+
+let displayedScore = 0;
+let displayedHighScore = 0;
+
+const directionMoves = {
+  up: { x: 0, y: -1 },
+  down: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+};
+
+const oppositeDirections = {
+  up: "down",
+  down: "up",
+  left: "right",
+  right: "left",
+};
+
+function formatScore(value) {
+  return String(value).padStart(4, "0");
+}
+
+function formatTime(totalSeconds) {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function samePosition(first, second) {
+  return first.x === second.x && first.y === second.y;
+}
+
+function getCellSize() {
+  return elements.board.clientHeight / config.rows;
+}
+
+function updateGridSize() {
+  const cellSize = getCellSize();
+  state.cols = Math.max(
+    config.rows,
+    Math.floor(elements.board.clientWidth / cellSize),
+  );
+  elements.board.style.setProperty("--cell-size", `${cellSize}px`);
+}
 
 function getRandomPosition() {
   return {
-    x: Math.floor(Math.random() * cols),
-    y: Math.floor(Math.random() * rows),
+    x: Math.floor(Math.random() * state.cols),
+    y: Math.floor(Math.random() * config.rows),
   };
 }
 
-function checkCollision(position) {
+function isOnSnake(position) {
+  return state.snake.some((segment) => samePosition(segment, position));
+}
+
+function createFood() {
+  const totalCells = state.cols * config.rows;
+
+  if (state.snake.length >= totalCells) {
+    return null;
+  }
+
+  let nextFood = getRandomPosition();
+
+  while (isOnSnake(nextFood)) {
+    nextFood = getRandomPosition();
+  }
+
+  return nextFood;
+}
+
+function createPiece(className, position) {
+  const cellSize = getCellSize();
+  const piece = document.createElement("div");
+
+  piece.className = className;
+  piece.style.width = `${cellSize}px`;
+  piece.style.height = `${cellSize}px`;
+  piece.style.left = `${position.x * cellSize}px`;
+  piece.style.top = `${position.y * cellSize}px`;
+
+  return piece;
+}
+
+function createExplosion(position) {
+  const cellSize = getCellSize();
+  const centerX = position.x * cellSize + cellSize / 2;
+  const centerY = position.y * cellSize + cellSize / 2;
+  const particleCount = 8;
+
+  for (let i = 0; i < particleCount; i++) {
+    const particle = document.createElement("div");
+    particle.className = "food-particle";
+
+    const size = Math.random() * 6 + 4;
+    particle.style.width = `${size}px`;
+    particle.style.height = `${size}px`;
+
+    particle.style.left = `${centerX - size / 2}px`;
+    particle.style.top = `${centerY - size / 2}px`;
+
+    elements.board.parentElement.appendChild(particle);
+
+    const angle = Math.random() * Math.PI * 2;
+    const distance = Math.random() * 40 + 20;
+
+    const targetX = centerX - size / 2 + Math.cos(angle) * distance;
+    const targetY = centerY - size / 2 + Math.sin(angle) * distance;
+
+    gsap.to(particle, {
+      left: targetX,
+      top: targetY,
+      opacity: 0,
+      scale: 0.2,
+      duration: Math.random() * 0.3 + 0.3,
+      ease: "power2.out",
+      onComplete: () => {
+        particle.remove();
+      },
+    });
+  }
+}
+
+function renderStats() {
+  elements.time.innerText = formatTime(state.elapsedSeconds);
+
+  if (state.score !== displayedScore) {
+    const tempObj = { val: displayedScore };
+    displayedScore = state.score;
+
+    gsap.to(tempObj, {
+      val: state.score,
+      duration: 0.45,
+      ease: "power1.out",
+      snap: { val: 1 },
+      onUpdate: () => {
+        elements.score.innerText = formatScore(tempObj.val);
+      },
+    });
+  } else {
+    elements.score.innerText = formatScore(state.score);
+  }
+
+  if (state.highScore !== displayedHighScore) {
+    const tempObj = { val: displayedHighScore };
+    displayedHighScore = state.highScore;
+
+    gsap.to(tempObj, {
+      val: state.highScore,
+      duration: 0.45,
+      ease: "power1.out",
+      snap: { val: 1 },
+      onUpdate: () => {
+        elements.highScore.innerText = formatScore(tempObj.val);
+      },
+    });
+  } else {
+    elements.highScore.innerText = formatScore(state.highScore);
+  }
+}
+
+function renderBoard() {
+  elements.board.innerHTML = "";
+  state.snake.forEach((segment, index) => {
+    if (index === 0) {
+      const className = `snake-segment snake-head snake-head-${state.direction}`;
+      const headPiece = createPiece(className, segment);
+
+      const leftEye = document.createElement("div");
+      leftEye.className = "snake-eye eye-left";
+
+      const rightEye = document.createElement("div");
+      rightEye.className = "snake-eye eye-right";
+
+      headPiece.appendChild(leftEye);
+      headPiece.appendChild(rightEye);
+
+      elements.board.appendChild(headPiece);
+    } else {
+      const className = "snake-segment";
+      elements.board.appendChild(createPiece(className, segment));
+    }
+  });
+
+  if (state.food) {
+    elements.board.appendChild(createPiece("food", state.food));
+  }
+}
+
+function renderGame() {
+  renderStats();
+  renderBoard();
+}
+
+function getNextHead() {
+  const currentHead = state.snake[0];
+  const move = directionMoves[state.direction];
+
+  return {
+    x: currentHead.x + move.x,
+    y: currentHead.y + move.y,
+  };
+}
+
+function isWallCollision(position) {
   return (
-    position.x < 0 || position.x >= cols || position.y < 0 || position.y >= rows
+    position.x < 0 ||
+    position.x >= state.cols ||
+    position.y < 0 ||
+    position.y >= config.rows
   );
 }
 
-const blocks = {};
-let intervalId = null;
-let timerIntervalId = null;
-let snake = [{ x: 1, y: 3 }];
-let direction = "down";
-let food = getRandomPosition();
+function isSnakeCollision(position, willEatFood) {
+  const bodyToCheck = willEatFood ? state.snake : state.snake.slice(0, -1);
 
-for (let row = 0; row < rows; row++) {
-  for (let col = 0; col < cols; col++) {
-    const block = document.createElement("div");
-    block.classList.add("block");
-    board.appendChild(block);
-    blocks[`${col}-${row}`] = block;
-  }
+  return bodyToCheck.some((segment) => samePosition(segment, position));
 }
 
-function render() {
-  blocks[`${food.x}-${food.y}`].classList.add("food");
-
-  let head = null;
-  if (direction === "left") {
-    head = { x: snake[0].x - 1, y: snake[0].y };
-  } else if (direction === "right") {
-    head = { x: snake[0].x + 1, y: snake[0].y };
-  } else if (direction === "up") {
-    head = { x: snake[0].x, y: snake[0].y - 1 };
-  } else if (direction === "down") {
-    head = { x: snake[0].x, y: snake[0].y + 1 };
-  }
-
-  if (checkCollision(head)) {
-    clearInterval(intervalId);
-    modal.style.display = "flex";
-    startGameModal.style.display = "none";
-    gameOverModal.style.display = "flex";
+function updateHighScore() {
+  if (state.score <= state.highScore) {
     return;
   }
 
-  //Food consumtion logic
-  if (head.x === food.x && head.y === food.y) {
-    blocks[`${food.x}-${food.y}`].classList.remove("food");
-    food = getRandomPosition();
-    blocks[`${food.x}-${food.y}`].classList.add("food");
-
-    snake.unshift(head);
-
-    score += 10;
-    scoreElement.innerText = score;
-
-    if (score > highScore) {
-      highScore = score;
-      localStorage.setItem("high-score", highScore.toString());
-    }
-  }
-
-  snake.forEach((segment) => {
-    blocks[`${segment.x}-${segment.y}`].classList.remove("fill");
-  });
-
-  snake.unshift(head);
-  snake.pop();
-
-  snake.forEach((segment) => {
-    blocks[`${segment.x}-${segment.y}`].classList.add("fill");
-  });
+  state.highScore = state.score;
+  localStorage.setItem(config.storageKey, String(state.highScore));
 }
 
-function startGame() {
-  modal.style.display = "none";
-  intervalId = setInterval(render, 300);
+function moveSnake() {
+  state.direction = state.nextDirection;
 
-  timerIntervalId = setInterval(() => {
-    let [min, sec] = time.split("-").map(Number);
-    if (sec == 59) {
-      min = 1;
-      sec = 0;
-    } else {
-      sec += 1;
-    }
+  const nextHead = getNextHead();
+  const willEatFood = state.food && samePosition(nextHead, state.food);
 
-    time = `${min}-${sec}`;
-    timeElement.innerText = time;
+  if (isWallCollision(nextHead) || isSnakeCollision(nextHead, willEatFood)) {
+    endGame();
+    return;
+  }
+
+  state.snake.unshift(nextHead);
+
+  if (willEatFood) {
+    createExplosion(state.food);
+    state.score += config.pointsPerFood;
+    updateHighScore();
+    state.food = createFood();
+    gsap.fromTo(
+      elements.score.parentElement,
+      { scale: 1.15 },
+      { scale: 1, duration: 0.35, ease: "back.out(2)" }
+    );
+  } else {
+    state.snake.pop();
+  }
+
+  renderGame();
+}
+
+function resetState() {
+  updateGridSize();
+  const startX = Math.floor(state.cols / 2);
+  const startY = Math.floor(config.rows / 2);
+
+  state.snake = [
+    { x: startX, y: startY },
+    { x: startX - 1, y: startY },
+    { x: startX - 2, y: startY },
+  ];
+  state.direction = "right";
+  state.nextDirection = "right";
+  state.score = 0;
+  state.elapsedSeconds = 0;
+  state.isRunning = true;
+  state.food = createFood();
+  displayedScore = 0;
+  displayedHighScore = state.highScore;
+}
+
+function startIntervals() {
+  clearInterval(state.gameIntervalId);
+  clearInterval(state.timerIntervalId);
+
+  state.gameIntervalId = setInterval(moveSnake, config.speed);
+  state.timerIntervalId = setInterval(() => {
+    state.elapsedSeconds += 1;
+    renderStats();
   }, 1000);
 }
 
-function restartGame() {
-  blocks[`${food.x}-${food.y}`].classList.remove("food");
-  snake.forEach((segment) => {
-    blocks[`${segment.x}-${segment.y}`].classList.remove("fill");
-  });
-
-  modal.style.display = "none";
-  snake = [{ x: 1, y: 3 }];
-  direction = "down";
-  food = getRandomPosition();
-
-  score = 0;
-  time = "00:00";
-
-  scoreElement.innerText = score;
-  timeElement.innerText = time;
-  highScoreElement.innerText = highScore;
-
-  intervalId = setInterval(render, 300);
+function stopIntervals() {
+  clearInterval(state.gameIntervalId);
+  clearInterval(state.timerIntervalId);
+  state.gameIntervalId = null;
+  state.timerIntervalId = null;
 }
 
-startBtn.addEventListener("click", startGame);
-restartBtn.addEventListener("click", restartGame);
+function showStartPanel() {
+  elements.startPanel.classList.remove("hidden");
+  elements.gameOverPanel.classList.add("hidden");
+  elements.modal.classList.remove("hidden");
+  gsap.set(elements.modal, { opacity: 1 });
+}
 
-addEventListener("keydown", (event) => {
-  if (event.key === "ArrowUp") {
-    direction = "up";
-  } else if (event.key === "ArrowDown") {
-    direction = "down";
-  } else if (event.key === "ArrowLeft") {
-    direction = "left";
-  } else if (event.key === "ArrowRight") {
-    direction = "right";
+function hideModal() {
+  gsap.to(elements.modal, {
+    opacity: 0,
+    duration: 0.25,
+    onComplete: () => {
+      elements.modal.classList.add("hidden");
+    },
+  });
+}
+
+function showGameOverPanel() {
+  elements.startPanel.classList.add("hidden");
+  elements.gameOverPanel.classList.remove("hidden");
+  elements.modal.classList.remove("hidden");
+
+  gsap.fromTo(elements.modal, { opacity: 0 }, { opacity: 1, duration: 0.25 });
+  gsap.fromTo(
+    elements.gameOverPanel,
+    { scale: 0.92 },
+    { scale: 1, duration: 0.25, ease: "back.out(1.7)" },
+  );
+}
+
+function startGame() {
+  stopIntervals();
+  resetState();
+  renderGame();
+  hideModal();
+  startIntervals();
+}
+
+function endGame() {
+  state.isRunning = false;
+  stopIntervals();
+  showGameOverPanel();
+}
+
+function changeDirection(newDirection) {
+  if (!state.isRunning || !directionMoves[newDirection]) {
+    return;
   }
-});
+
+  if (oppositeDirections[newDirection] === state.direction) {
+    return;
+  }
+
+  state.nextDirection = newDirection;
+}
+
+function handleKeyboardInput(event) {
+  const keyDirections = {
+    ArrowUp: "up",
+    ArrowDown: "down",
+    ArrowLeft: "left",
+    ArrowRight: "right",
+  };
+
+  const newDirection = keyDirections[event.key];
+
+  if (!newDirection) {
+    return;
+  }
+
+  event.preventDefault();
+  changeDirection(newDirection);
+}
+
+function handleControlInput(event) {
+  event.preventDefault();
+  changeDirection(event.currentTarget.dataset.direction);
+}
+
+function bindEvents() {
+  elements.startButton.addEventListener("click", startGame);
+  elements.restartButton.addEventListener("click", startGame);
+  elements.controlButtons.forEach((button) => {
+    button.addEventListener("pointerdown", handleControlInput);
+  });
+
+  addEventListener("keydown", handleKeyboardInput);
+  addEventListener("resize", renderBoard);
+}
+
+function init() {
+  renderStats();
+  showStartPanel();
+  bindEvents();
+}
+
+init();
